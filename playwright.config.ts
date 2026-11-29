@@ -4,7 +4,7 @@ import path from 'node:path';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
-const baseURL = process.env.ORANGEHRM_BASE_URL ?? 'https://opensource-demo.orangehrmlive.com';
+const baseURL = process.env.ORANGEHRM_BASE_URL || 'https://opensource-demo.orangehrmlive.com';
 const environment = process.env.ENV ?? process.env.ORANGEHRM_ENV ?? 'demo';
 
 if (!['dev', 'demo', 'prod'].includes(environment)) {
@@ -20,12 +20,12 @@ export default defineConfig({
   metadata: { environment, baseURL },
   reporter: [['html', { open: 'never' }]],
   outputDir: 'test-results',
-  timeout: 240_000,
+  timeout: 90_000,
   expect: { timeout: 10_000 },
   use: {
     baseURL,
     actionTimeout: 15_000,
-    navigationTimeout: 240_000,
+    navigationTimeout: 30_000,
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
     trace: 'retain-on-failure',
@@ -45,32 +45,5 @@ export default defineConfig({
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
     },
-
-    /* Test against mobile viewports. */
-    // {
-    //   name: 'Mobile Chrome',
-    //   use: { ...devices['Pixel 5'] },
-    // },
-    // {
-    //   name: 'Mobile Safari',
-    //   use: { ...devices['iPhone 12'] },
-    // },
-
-    /* Test against branded browsers. */
-    // {
-    //   name: 'Microsoft Edge',
-    //   use: { ...devices['Desktop Edge'], channel: 'msedge' },
-    // },
-    // {
-    //   name: 'Google Chrome',
-    //   use: { ...devices['Desktop Chrome'], channel: 'chrome' },
-    // },
   ],
-
-  /* Run your local dev server before starting the tests */
-  // webServer: {
-  //   command: 'npm run start',
-  //   url: 'http://localhost:3000',
-  //   reuseExistingServer: !process.env.CI,
-  // },
 });

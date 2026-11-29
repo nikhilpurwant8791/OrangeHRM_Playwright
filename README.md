@@ -36,7 +36,8 @@ npx playwright install --with-deps
 │   ├── test.ts                       # Environment-aware Playwright fixture
 │   └── testAccounts.ts               # Account data by environment
 ├── pages/
-│   ├── EmployeeManagementPage.ts     # Employee and Admin page interactions
+│   ├── AdminUserManagementPage.ts    # Admin account management interactions
+│   ├── EmployeeManagementPage.ts     # PIM employee interactions
 │   ├── LoginPage.ts                  # Login actions and assertions
 │   └── LogoutPage.ts                 # Logout actions
 ├── tests/
@@ -60,11 +61,19 @@ Tests contain scenario intent and assertions; page objects contain reusable page
 
 ## Configure the target and accounts
 
-`fixtures/testAccounts.ts` contains `account1`, `account2`, etc. for each environment. Current tests use `account1` as the Admin account. The role-access spec creates an ESS account during its test and validates that account's visible navigation.
+`fixtures/testAccounts.ts` uses the public OrangeHRM demo administrator account by default for the `demo` profile. Set `ORANGEHRM_ADMIN_USERNAME` and `ORANGEHRM_ADMIN_PASSWORD` to override it. The `dev` and `prod` profiles require explicit credentials. The role-access spec creates its own employee and ESS account; a separate ESS account is not required.
 
 Environment selection precedence is `ENV`, then `ORANGEHRM_ENV`, then `demo`. The `.env.dev`, `.env.demo`, and `.env.prod` profiles currently point to the public OrangeHRM demo URL. The profile names select account/configuration sets; they do not currently identify separate deployments. Configure `ORANGEHRM_BASE_URL` for the intended authorized target.
 
-Account values are currently read from the checked-in TypeScript fixture; they are not loaded from a secret manager. Keep only non-sensitive test values in source. Do not commit real passwords. For CI, use a dedicated non-production tenant and inject credentials securely after adapting the fixture to read them from environment variables or another secret store.
+For a dedicated environment, set the administrator variables in the ignored local `.env` file or in your shell. For CI, use a dedicated non-production tenant and inject credentials through repository secrets. Credential-dependent tests are explicitly skipped when credentials are not configured.
+
+For the public demo, run directly without creating a local `.env`:
+
+```powershell
+npm.cmd run test:demo -- --ui
+```
+
+The demo command loads `.env.demo` for the target URL. Set local credentials only when using a different authorized environment; keep `.env` untracked and do not commit credentials.
 
 The employee lifecycle creates, updates, and deletes records and is skipped for `prod`. The public demo is shared and may be reset or rate-limited; prefer a dedicated test tenant for state-changing tests.
 
@@ -136,7 +145,7 @@ npm.cmd run test:lifecycle
 npm.cmd run test:role
 ```
 
-The `test:role` script selects tests tagged `@role`; currently, the role-access spec does not have that tag, so this command may find no tests. The suite also contains a test explicitly named “Purposeful failure test case to capture screenshot and video,” which intentionally asserts a negative result. It can cause the full suite to fail by design; do not treat a failing full-suite run as a regression until that test is removed, skipped, or separated from the normal CI suite.
+The `test:role` script selects tests tagged `@role`. There is no intentionally failing test in the normal suite.
 
 ## Type checking and reports
 
@@ -154,7 +163,7 @@ The GitHub Actions workflow uploads these directories as build artifacts. They a
 
 ## CI
 
-GitHub Actions is configured in `.github/workflows/playwright.yml` and runs on pushes and pull requests to `main` and `master`. It installs dependencies, installs Chromium, runs Playwright, and uploads the HTML report and test results. The Playwright config includes Chromium, Firefox, and WebKit, so install/CI browser configuration should be aligned if all three projects are expected to run in CI.
+GitHub Actions is configured in `.github/workflows/playwright.yml` and runs on pushes and pull requests to `main` and `master`. It installs dependencies, installs Chromium, runs Playwright, and uploads the HTML report and test results.
 
 There is no `Jenkinsfile` in the repository. For Jenkins, use a Node.js 20+ Linux agent with the required Playwright browsers and system dependencies, run `npm ci`, `npm run typecheck`, then the intended test command, and archive `playwright-report/**` and `test-results/**` even when tests fail. Use Jenkins Credentials for real test accounts; the current fixture needs secret-variable support before that is safe.
 
