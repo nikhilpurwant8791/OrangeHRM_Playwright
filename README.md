@@ -34,13 +34,18 @@ npx playwright install --with-deps
 │   └── test-plan.md                  # Test plan
 ├── api/
 │   └── OrangeHrmApi.ts               # Authenticated PIM API requests
+├── components/
+│   └── SidePanel.ts                  # Shared Admin and PIM navigation
+├── config/
+│   └── environment.ts                # Environment selection and target URL
 ├── fixtures/
 │   ├── test.ts                       # Environment-aware Playwright fixture
 │   └── testAccounts.ts               # Account data by environment
 ├── pages/
+│   ├── BasePage.ts                   # Shared page and side-panel component
 │   ├── AdminUserManagementPage.ts    # Admin account management interactions
 │   ├── EmployeeManagementPage.ts     # PIM employee interactions
-│   ├── LoginPage.ts                  # Login actions and assertions
+│   ├── LoginPage.ts                  # Login actions and locators
 │   └── LogoutPage.ts                 # Logout actions
 ├── tests/
 │   ├── auth/login.spec.ts            # Login, validation, and logout tests
@@ -59,13 +64,13 @@ npx playwright install --with-deps
 └── tsconfig.json                     # TypeScript configuration
 ```
 
-Tests contain scenario intent and assertions; page objects contain reusable page interactions; fixtures supply environment-specific accounts; utilities generate test data.
+Tests contain scenario intent and verify business outcomes; page objects encapsulate reusable interactions and UI-state waits; shared navigation is composed into the Admin and PIM pages; fixtures supply environment-specific accounts; utilities generate test data.
 
 ## Configure the target and accounts
 
 `fixtures/testAccounts.ts` uses the public OrangeHRM demo administrator account by default for the `demo` profile. Set `ORANGEHRM_ADMIN_USERNAME` and `ORANGEHRM_ADMIN_PASSWORD` to override it. The `dev` and `prod` profiles require explicit credentials. The role-access spec creates its own employee and ESS account; a separate ESS account is not required.
 
-Environment selection precedence is `ENV`, then `ORANGEHRM_ENV`, then `demo`. The `.env.dev`, `.env.demo`, and `.env.prod` profiles currently point to the public OrangeHRM demo URL. The profile names select account/configuration sets; they do not currently identify separate deployments. Configure `ORANGEHRM_BASE_URL` for the intended authorized target.
+Environment selection precedence is `ENV`, then `ORANGEHRM_ENV`, then `demo`. The `.env.dev`, `.env.demo`, and `.env.prod` profile files provide their environment label and base URL. Review the selected profile before running tests and override `ORANGEHRM_BASE_URL` when targeting another authorized deployment.
 
 For a dedicated environment, set the administrator variables in the ignored local `.env` file or in your shell. For CI, use a dedicated non-production tenant and inject credentials through repository secrets. Credential-dependent tests are explicitly skipped when credentials are not configured.
 

@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { EmployeeTestData } from '../utils/employeeTestData';
+import { BasePage } from './BasePage';
 
-export class AdminUserManagementPage {
-  readonly page: Page;
+export class AdminUserManagementPage extends BasePage {
   readonly adminMenu: Locator;
   readonly addUserButton: Locator;
   readonly userRoleDropdown: Locator;
@@ -19,8 +19,8 @@ export class AdminUserManagementPage {
   readonly successToast: Locator;
 
   constructor(page: Page) {
-    this.page = page;
-    this.adminMenu = page.getByRole('link', { name: 'Admin', exact: true });
+    super(page);
+    this.adminMenu = this.sidePanel.adminLink;
     this.addUserButton = page.locator('.orangehrm-header-container button');
     this.userRoleDropdown = page.locator('.oxd-select-text-input').first();
     this.statusDropdown = page.locator('.oxd-select-text-input').last();
@@ -58,18 +58,17 @@ export class AdminUserManagementPage {
       .locator('.oxd-autocomplete-option')
       .filter({ hasText: employee.firstName })
       .first();
-    await expect(employeeOption).toBeVisible();
     await employeeOption.click();
 
     await this.usernameInput.fill(username);
     await this.passwordInputs.first().fill(username);
     await this.passwordInputs.last().fill(username);
     await this.page.getByRole('button', { name: 'Save', exact: true }).first().click();
-    await expect(this.successToast).toContainText('Successfully Saved');
+    await this.successToast.waitFor({ state: 'visible' });
 
     await this.adminMenu.click();
     await this.searchUser(username);
-    await expect(this.userRows.filter({ hasText: username }).first()).toBeVisible();
+    await this.userRows.filter({ hasText: username }).first().waitFor({ state: 'visible' });
     return username;
   }
 
@@ -92,9 +91,9 @@ export class AdminUserManagementPage {
     await row.locator('button:has(.bi-trash)').click();
     await this.deleteConfirmationButton.waitFor({ state: 'visible' });
     await this.deleteConfirmationButton.click();
-    await expect(this.successToast).toContainText(/Successfully Deleted/i);
+    await this.successToast.waitFor({ state: 'visible' });
     await this.searchUser(username);
-    await expect(this.noRecordsMessage).toBeVisible();
+    await this.noRecordsMessage.waitFor({ state: 'visible' });
     return true;
   }
 

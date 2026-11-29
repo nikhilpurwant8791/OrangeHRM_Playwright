@@ -58,6 +58,8 @@ test.describe('admin employee lifecycle', () => {
     async ({ employeePage, employee }) => {
       const deleted = await employeePage.deleteEmployeeIfPresent(employee.employeeId);
       expect(deleted).toBe(true);
+      await expect(employeePage.successToast).toContainText(/Successfully Deleted/i);
+      await expect(employeePage.noRecordsMessage).toBeVisible();
     },
   );
 });

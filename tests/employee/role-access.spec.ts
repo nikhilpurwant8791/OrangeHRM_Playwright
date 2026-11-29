@@ -38,7 +38,8 @@ test(
         await logoutPage.logout();
         await loginPage.goto();
         await loginPage.login(essUsername, essUsername);
-        await loginPage.expectDashboard();
+        await expect(page).toHaveURL(/\/web\/index\.php\/dashboard\/index/);
+        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
         await expect(employeePage.pimMenu).toHaveCount(0);
 
         await page.goto('/web/index.php/pim/viewEmployeeList');
@@ -50,13 +51,18 @@ test(
         await logoutPage.logout();
         await loginPage.goto();
         await loginPage.login(adminAccount.username, adminAccount.password);
-        await loginPage.expectDashboard();
+        await expect(page).toHaveURL(/\/web\/index\.php\/dashboard\/index/);
+        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 
         essUserDeleted = await adminUserPage.deleteUserIfPresent(essUsername);
         expect(essUserDeleted).toBe(true);
+        await expect(adminUserPage.successToast).toContainText(/Successfully Deleted/i);
+        await expect(adminUserPage.noRecordsMessage).toBeVisible();
 
         employeeDeleted = await employeePage.deleteEmployeeIfPresent(employee.employeeId);
         expect(employeeDeleted).toBe(true);
+        await expect(employeePage.successToast).toContainText(/Successfully Deleted/i);
+        await expect(employeePage.noRecordsMessage).toBeVisible();
       });
     } catch (error) {
       primaryFailure = error;
@@ -93,7 +99,8 @@ test(
         }
         await loginPage.goto();
         await loginPage.login(adminAccount.username, adminAccount.password);
-        await loginPage.expectDashboard();
+        await expect(page).toHaveURL(/\/web\/index\.php\/dashboard\/index/);
+        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
       }
     }
   },

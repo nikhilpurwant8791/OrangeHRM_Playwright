@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 export class LogoutPage {
   readonly page: Page;
@@ -16,6 +16,6 @@ export class LogoutPage {
   async logout(): Promise<void> {
     await this.dropdown.click();
     await this.logoutLink.click();
-    await expect(this.loginHeading).toContainText('Login');
+    await this.loginHeading.waitFor({ state: 'visible' });
   }
 }

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 export class LoginPage {
   readonly page: Page;
@@ -23,8 +23,8 @@ export class LoginPage {
   }
 
   async goto(): Promise<void> {
-  await this.page.goto('/web/index.php/auth/login', { waitUntil: 'domcontentloaded' });
-  await expect(this.loginHeading).toContainText('Login');
+    await this.page.goto('/web/index.php/auth/login', { waitUntil: 'domcontentloaded' });
+    await this.loginHeading.waitFor({ state: 'visible' });
 }
 
   async login(username: string, password: string): Promise<void> {
@@ -33,18 +33,4 @@ export class LoginPage {
     await this.loginButton.click();
   }
 
-  async expectDashboard(): Promise<void> {
-    await expect(this.page).toHaveURL(/\/web\/index\.php\/dashboard\/index/);
-    await expect(this.page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  }
-
-  async expectInvalidLogin(): Promise<void> {
-    await expect(this.page).toHaveURL(/\/web\/index\.php\/auth\/login/);
-    await expect(this.authenticationError).toBeVisible();
-  }
-
-  async expectRequiredFieldErrors(): Promise<void> {
-    await expect(this.fieldErrors).toHaveCount(2);
-    await expect(this.fieldErrors).toHaveText(['Required', 'Required']);
-  }
 }

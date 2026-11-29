@@ -1,13 +1,13 @@
-import { expect, test as base } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
 import { OrangeHrmApi } from '../api/OrangeHrmApi';
 import { testAccounts } from './testAccounts';
+import { getEnvironment, type Environment } from '../config/environment';
 import { AdminUserManagementPage } from '../pages/AdminUserManagementPage';
 import { EmployeeManagementPage } from '../pages/EmployeeManagementPage';
 import { LoginPage } from '../pages/LoginPage';
 import { LogoutPage } from '../pages/LogoutPage';
 import { createEmployeeTestData, type EmployeeTestData } from '../utils/employeeTestData';
 
-type Environment = keyof typeof testAccounts;
 type EnvironmentAccounts = (typeof testAccounts)[Environment];
 type TestFixtures = {
   loginPage: LoginPage;
@@ -19,21 +19,11 @@ type TestFixtures = {
   employee: EmployeeTestData;
 };
 
-function isEnvironment(environment: string): environment is Environment {
-  return Object.hasOwn(testAccounts, environment);
-}
-
-export function getEnvironment(): Environment {
-  const environment = process.env.ENV ?? process.env.ORANGEHRM_ENV ?? 'demo';
-
-  if (!isEnvironment(environment)) {
-    throw new Error(`Unsupported ENV "${environment}". Use dev, demo, or prod.`);
-  }
-
-  return environment;
-}
-
-async function loginAsAdmin(loginPage: LoginPage, accounts: EnvironmentAccounts): Promise<void> {
+async function loginAsAdmin(
+  page: Page,
+  loginPage: LoginPage,
+  accounts: EnvironmentAccounts,
+): Promise<void> {
   const adminAccount = accounts.account1;
   test.skip(
     !adminAccount.username || !adminAccount.password,
@@ -41,7 +31,7 @@ async function loginAsAdmin(loginPage: LoginPage, accounts: EnvironmentAccounts)
   );
   await loginPage.goto();
   await loginPage.login(adminAccount.username, adminAccount.password);
-  await loginPage.expectDashboard();
+  await page.getByRole('heading', { name: 'Dashboard' }).waitFor({ state: 'visible' });
 }
 
 export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }>({
@@ -63,12 +53,12 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
   orangeHrmApi: async ({ page }, use) => {
     await use(new OrangeHrmApi(page.request));
   },
-  mutatingAdminSession: async ({ loginPage, accounts }, use) => {
+  mutatingAdminSession: async ({ page, loginPage, accounts }, use) => {
     test.skip(
       getEnvironment() === 'prod',
       'Employee lifecycle mutations are disabled in the prod environment.',
     );
-    await loginAsAdmin(loginPage, accounts);
+    await loginAsAdmin(page, loginPage, accounts);
     await use();
   },
   employee: async ({ page, employeePage, mutatingAdminSession }, use) => {
@@ -103,4 +93,5 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
   },
 });
 
+export { getEnvironment } from '../config/environment';
 export { expect };

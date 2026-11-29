@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { EmployeeTestData } from '../utils/employeeTestData';
+import { BasePage } from './BasePage';
 
-export class EmployeeManagementPage {
-  readonly page: Page;
+export class EmployeeManagementPage extends BasePage {
   readonly pimMenu: Locator;
   readonly addEmployeeLink: Locator;
   readonly employeeListLink: Locator;
@@ -16,8 +16,8 @@ export class EmployeeManagementPage {
   readonly successToast: Locator;
 
   constructor(page: Page) {
-    this.page = page;
-    this.pimMenu = page.getByRole('link', { name: 'PIM', exact: true });
+    super(page);
+    this.pimMenu = this.sidePanel.pimLink;
     this.addEmployeeLink = page.getByRole('link', { name: 'Add Employee', exact: true });
     this.employeeListLink = page.getByRole('link', { name: 'Employee List', exact: true });
     this.firstNameInput = page.locator('input[name="firstName"]');
@@ -38,7 +38,7 @@ export class EmployeeManagementPage {
   async openAddEmployee(): Promise<void> {
     await this.pimMenu.click();
     await this.addEmployeeLink.click();
-    await expect(this.page.getByRole('heading', { name: 'Add Employee' })).toBeVisible();
+    await this.page.getByRole('heading', { name: 'Add Employee' }).waitFor({ state: 'visible' });
   }
 
   async createEmployee(employee: EmployeeTestData): Promise<void> {
@@ -47,7 +47,6 @@ export class EmployeeManagementPage {
     await this.employeeIdInput.fill(employee.employeeId);
     await this.saveButton.click();
   }
-
 
   async updateEmployee(firstName: string, lastName: string): Promise<void> {
     await this.firstNameInput.fill(firstName);
@@ -58,7 +57,7 @@ export class EmployeeManagementPage {
   async openEmployeeList(): Promise<void> {
     await this.pimMenu.click();
     await this.employeeListLink.click();
-    await expect(this.page.getByRole('heading', { name: 'Employee Information' })).toBeVisible();
+    await this.page.getByRole('heading', { name: 'Employee Information' }).waitFor({ state: 'visible' });
   }
 
   async searchEmployee(employeeId: string): Promise<void> {
@@ -94,8 +93,8 @@ export class EmployeeManagementPage {
     await row.locator('button:has(.bi-trash)').click();
     await this.deleteConfirmationButton.waitFor({ state: 'visible' });
     await this.deleteConfirmationButton.click();
-    await expect(this.successToast).toContainText(/Successfully Deleted/i);
+    await this.successToast.waitFor({ state: 'visible' });
     await searchAgain();
-    await expect(this.noRecordsMessage).toBeVisible();
+    await this.noRecordsMessage.waitFor({ state: 'visible' });
   }
 }

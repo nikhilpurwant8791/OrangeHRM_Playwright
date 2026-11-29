@@ -1,20 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
 import path from 'node:path';
+import { getBaseURL, getEnvironment, isPublicDemo } from './config/environment';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
-const baseURL = process.env.ORANGEHRM_BASE_URL || 'https://opensource-demo.orangehrmlive.com';
-const environment = process.env.ENV ?? process.env.ORANGEHRM_ENV ?? 'demo';
-
-if (!['dev', 'demo', 'prod'].includes(environment)) {
-  throw new Error(`Unsupported ENV "${environment}". Use dev, demo, or prod.`);
-}
+const baseURL = getBaseURL();
+const environment = getEnvironment();
 
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
-  workers: process.env.CI || baseURL === 'https://opensource-demo.orangehrmlive.com' ? 1 : undefined,
+  workers: process.env.CI || isPublicDemo(baseURL) ? 1 : undefined,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   metadata: { environment, baseURL },
