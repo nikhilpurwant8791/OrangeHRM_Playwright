@@ -66,6 +66,8 @@ npx playwright install --with-deps
 
 Tests contain scenario intent and verify business outcomes; page objects encapsulate reusable interactions and UI-state waits; shared navigation is composed into the Admin and PIM pages; fixtures supply environment-specific accounts; utilities generate test data.
 
+The employee fixture owns employee creation and cleanup. The role-access test uses a dependent ESS-user fixture, so the ESS account is removed before its linked employee during teardown, including when test assertions fail.
+
 ## Configure the target and accounts
 
 `fixtures/testAccounts.ts` uses the public OrangeHRM demo administrator account by default for the `demo` profile. Set `ORANGEHRM_ADMIN_USERNAME` and `ORANGEHRM_ADMIN_PASSWORD` to override it. The `dev` and `prod` profiles require explicit credentials. The role-access spec creates its own employee and ESS account; a separate ESS account is not required.
@@ -170,7 +172,9 @@ The GitHub Actions workflow uploads these directories as build artifacts. They a
 
 ## CI
 
-GitHub Actions is configured in `.github/workflows/playwright.yml` and runs on pushes and pull requests to `main` and `master`. It installs dependencies, installs Chromium, runs Playwright, and uploads the HTML report and test results.
+GitHub Actions is configured in `.github/workflows/playwright.yml` and runs the full Chromium suite on pushes and pull requests to `main` and `master`. It also type-checks the project, caches npm dependencies, fails CI when a retry masks a flaky test, and captures a trace on the first retry. Use **Run workflow** to select all, smoke, regression, lifecycle, or role tests without changing the full-suite coverage on normal pushes and pull requests.
+
+The public demo is shared and the project limits tests to one worker. CI does not shard the suite: sharding would run separate workers concurrently against that shared, mutable tenant and make data collisions more likely. Revisit sharding only when the suite uses isolated environments or test data partitions.
 
 There is no `Jenkinsfile` in the repository. For Jenkins, use a Node.js 20+ Linux agent with the required Playwright browsers and system dependencies, run `npm ci`, `npm run typecheck`, then the intended test command, and archive `playwright-report/**` and `test-results/**` even when tests fail. Use Jenkins Credentials for real test accounts; the current fixture needs secret-variable support before that is safe.
 
@@ -181,3 +185,43 @@ There is no `Jenkinsfile` in the repository. For Jenkins, use a Node.js 20+ Linu
 - If login fails, confirm that the selected profile, account values, and `ORANGEHRM_BASE_URL` match an authorized environment.
 - For failed tests, inspect the HTML report and the associated screenshot, video, and trace in `test-results/`.
 - Never commit real passwords, authentication state, or sensitive report artifacts.
+
+
+------
+Prompt to check framework
+Act as my Enterprise Playwright Automation Architect.
+
+Use all three repository skills:
+
+playwright-enterprise-framework-auditor
+playwright-framework-improver
+playwright-quality-gate-validator
+Repository: OrangeHRM_Playwright
+
+Operating mode: BOTH (Audit + Improve)
+
+Target: Minimum verified base score of 85/100.
+
+First:
+
+Perform a complete audit.
+Execute all 15 specialist assessments.
+Generate the baseline reports.
+Identify all mandatory requirement failures.
+Calculate the baseline score.
+Second:
+
+Prepare a prioritized remediation roadmap.
+Show affected files and expected outcomes.
+Ask for approval before modifying files.
+Implement approved improvements incrementally.
+Preserve existing working functionality.
+Third:
+
+Execute relevant tests and validation.
+Independently verify all mandatory requirements.
+Recalculate the six-category score.
+Generate final reports.
+Do not delete failing tests, weaken assertions, hide defects, or manipulate scores to achieve 85%.
+
+Only declare SENIOR-LEVEL PASS if the base score is at least 85/100 and every mandatory requirement is verified PASS.

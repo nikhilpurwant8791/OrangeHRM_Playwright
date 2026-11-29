@@ -14,6 +14,7 @@ export default defineConfig({
   workers: process.env.CI || isPublicDemo(baseURL) ? 1 : undefined,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
+  failOnFlakyTests: !!process.env.CI,
   metadata: { environment, baseURL },
   reporter: [['html', { open: 'never' }]],
   outputDir: 'test-results',
@@ -25,7 +26,7 @@ export default defineConfig({
     navigationTimeout: 30_000,
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
-    trace: 'retain-on-failure',
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
   },
   projects: [
     {

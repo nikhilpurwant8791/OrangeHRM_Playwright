@@ -4,6 +4,19 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Test suite to run (automated runs always execute the full Chromium suite)
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - smoke
+          - regression
+          - lifecycle
+          - role
 jobs:
   test:
     timeout-minutes: 60
@@ -13,17 +26,29 @@ jobs:
       ORANGEHRM_ENV: ${{ vars.ORANGEHRM_ENV || 'demo' }}
       ORANGEHRM_ADMIN_USERNAME: ${{ secrets.ORANGEHRM_ADMIN_USERNAME }}
       ORANGEHRM_ADMIN_PASSWORD: ${{ secrets.ORANGEHRM_ADMIN_PASSWORD }}
+      SUITE: ${{ inputs.suite || 'all' }}
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-node@v4
       with:
         node-version: lts/*
+        cache: npm
     - name: Install dependencies
       run: npm ci
+    - name: Type-check
+      run: npm run typecheck
     - name: Install Playwright Browsers
       run: npx playwright install --with-deps chromium
     - name: Run Playwright tests
-      run: npx playwright test
+      shell: bash
+      run: |
+        case "$SUITE" in
+          smoke) npx playwright test --project=chromium --grep '@smoke' ;;
+          regression) npx playwright test --project=chromium --grep '@regression' ;;
+          lifecycle) npx playwright test --project=chromium --grep '@lifecycle' ;;
+          role) npx playwright test --project=chromium --grep '@role' ;;
+          *) npx playwright test --project=chromium ;;
+        esac
     - uses: actions/upload-artifact@v4
       if: ${{ !cancelled() }}
       with:

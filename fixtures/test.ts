@@ -9,6 +9,10 @@ import { LogoutPage } from '../pages/LogoutPage';
 import { createEmployeeTestData, type EmployeeTestData } from '../utils/employeeTestData';
 
 type EnvironmentAccounts = (typeof testAccounts)[Environment];
+type EssUser = {
+  username: string;
+  password: string;
+};
 type TestFixtures = {
   loginPage: LoginPage;
   logoutPage: LogoutPage;
@@ -17,6 +21,7 @@ type TestFixtures = {
   orangeHrmApi: OrangeHrmApi;
   mutatingAdminSession: void;
   employee: EmployeeTestData;
+  essUser: EssUser;
 };
 
 async function loginAsAdmin(
@@ -32,6 +37,18 @@ async function loginAsAdmin(
   await loginPage.goto();
   await loginPage.login(adminAccount.username, adminAccount.password);
   await page.getByRole('heading', { name: 'Dashboard' }).waitFor({ state: 'visible' });
+}
+
+async function restoreAdminSession(
+  page: Page,
+  loginPage: LoginPage,
+  logoutPage: LogoutPage,
+  accounts: EnvironmentAccounts,
+): Promise<void> {
+  if (!page.url().includes('/auth/login')) {
+    await logoutPage.logout();
+  }
+  await loginAsAdmin(page, loginPage, accounts);
 }
 
 export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }>({
@@ -84,6 +101,45 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
             throw new AggregateError(
               [primaryFailure, cleanupError],
               'Employee test failed and fixture cleanup could not be completed.',
+            );
+          }
+          throw cleanupError;
+        }
+      }
+    }
+  },
+  essUser: async (
+    { page, accounts, loginPage, logoutPage, adminUserPage, employee },
+    use,
+  ) => {
+    const username = `${employee.firstName}${employee.employeeId}`.slice(0, 40);
+    let mayExist = false;
+    let userWasCreated = false;
+    let primaryFailure: unknown;
+
+    try {
+      await adminUserPage.openAddUserForm();
+      mayExist = true;
+      const createdUsername = await adminUserPage.createEssUserForEmployee(employee);
+      userWasCreated = true;
+      expect(createdUsername).toBe(username);
+      await use({ username, password: username });
+    } catch (error) {
+      primaryFailure = error;
+      throw error;
+    } finally {
+      if (mayExist) {
+        try {
+          await restoreAdminSession(page, loginPage, logoutPage, accounts);
+          const deleted = await adminUserPage.deleteUserIfPresent(username);
+          if (userWasCreated && !deleted) {
+            throw new Error(`Created ESS user "${username}" was not found during fixture cleanup.`);
+          }
+        } catch (cleanupError) {
+          if (primaryFailure !== undefined) {
+            throw new AggregateError(
+              [primaryFailure, cleanupError],
+              'ESS user test failed and fixture cleanup could not be completed.',
             );
           }
           throw cleanupError;
