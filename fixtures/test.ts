@@ -1,4 +1,5 @@
 import { expect, test as base } from '@playwright/test';
+import { OrangeHrmApi } from '../api/OrangeHrmApi';
 import { testAccounts } from './testAccounts';
 import { AdminUserManagementPage } from '../pages/AdminUserManagementPage';
 import { EmployeeManagementPage } from '../pages/EmployeeManagementPage';
@@ -13,6 +14,7 @@ type TestFixtures = {
   logoutPage: LogoutPage;
   employeePage: EmployeeManagementPage;
   adminUserPage: AdminUserManagementPage;
+  orangeHrmApi: OrangeHrmApi;
   mutatingAdminSession: void;
   employee: EmployeeTestData;
 };
@@ -57,6 +59,9 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
   },
   adminUserPage: async ({ page }, use) => {
     await use(new AdminUserManagementPage(page));
+  },
+  orangeHrmApi: async ({ page }, use) => {
+    await use(new OrangeHrmApi(page.request));
   },
   mutatingAdminSession: async ({ loginPage, accounts }, use) => {
     test.skip(

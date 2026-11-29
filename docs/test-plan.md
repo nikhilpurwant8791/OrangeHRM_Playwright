@@ -2,7 +2,7 @@
 
 ## Scope
 
-UI coverage for authentication and the requested employee lifecycle at the configured `ORANGEHRM_BASE_URL`.
+UI coverage for authentication and employee workflows, plus authenticated PIM API verification, at the configured `ORANGEHRM_BASE_URL`.
 
 ## Prerequisites
 
@@ -19,7 +19,7 @@ UI coverage for authentication and the requested employee lifecycle at the confi
 | Successful login | Open login page, enter configured username/password, submit | User reaches the OrangeHRM Dashboard URL and the Dashboard heading is visible. |
 | Invalid credentials | Open login page, enter deliberately invalid values, submit | User remains on the login URL and an authentication-related error is visible. |
 | Empty credentials | Open login page, submit without entering values | Login page remains visible and both username/password fields show `Required` validation. |
-| Employee creation | Create a uniquely identified employee as administrator | Personal Details shows the generated employee name. |
+| Employee creation and API verification | Create a uniquely identified employee as administrator, then query the PIM employees API using the browser's authenticated request context | Personal Details shows the generated employee name and the API response contains the generated employee ID. |
 | Employee update | Create an isolated employee, update their name, and find the row by employee ID | Updated values appear on the details page and in the employee list. |
 | Employee deletion | Create an isolated employee and delete it | Confirmation succeeds and the employee ID search returns no records. |
 | Restricted-role navigation | Create an employee and an ESS user linked to that employee, log in as ESS, and verify PIM visibility | Dashboard is reachable, PIM navigation is absent, and direct PIM navigation does not render Employee Information. The ESS and employee records are cleaned up. |
@@ -30,6 +30,7 @@ UI coverage for authentication and the requested employee lifecycle at the confi
 - Locators are based on the verified accessible `Username`, `Password`, and `Login` controls.
 - Assertions use Playwright web-first assertions; no fixed sleeps are used.
 - Each lifecycle test creates a unique employee and removes only that record during fixture teardown.
+- API checks reuse the authenticated browser context and verify the created employee by its unique ID.
 - Role coverage creates its own ESS user linked to the employee created by the test and cleans up both records.
 - Credentials are read from environment variables and are never embedded in test source.
 - Tests use `@smoke`, `@regression`, `@lifecycle`, and `@role` tags for selection.

@@ -4,11 +4,26 @@ test.describe('admin employee lifecycle', () => {
   test(
     'can create an employee',
     { tag: ['@regression', '@lifecycle'] },
-    async ({ page, employeePage, employee }) => {
+    async ({ page, employeePage, employee, orangeHrmApi }) => {
       await test.step('Verify the created employee details', async () => {
         await expect(page.getByRole('heading', { name: 'Personal Details' })).toBeVisible();
         await expect(employeePage.firstNameInput).toHaveValue(employee.firstName);
         await expect(employeePage.lastNameInput).toHaveValue(employee.lastName);
+      });
+
+      await test.step('Verify the created employee through the PIM API', async () => {
+        const response = await orangeHrmApi.findEmployeeById(employee.employeeId);
+        expect(
+          response.ok(),
+          `Employee API returned ${response.status()} ${response.statusText()}`,
+        ).toBe(true);
+
+        const payload: unknown = await response.json();
+        expect(payload).toMatchObject({
+          data: expect.arrayContaining([
+            expect.objectContaining({ employeeId: employee.employeeId }),
+          ]),
+        });
       });
     },
   );

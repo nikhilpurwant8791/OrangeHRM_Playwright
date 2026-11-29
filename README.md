@@ -32,6 +32,8 @@ npx playwright install --with-deps
 │   └── workflows/playwright.yml      # GitHub Actions workflow
 ├── docs/
 │   └── test-plan.md                  # Test plan
+├── api/
+│   └── OrangeHrmApi.ts               # Authenticated PIM API requests
 ├── fixtures/
 │   ├── test.ts                       # Environment-aware Playwright fixture
 │   └── testAccounts.ts               # Account data by environment
