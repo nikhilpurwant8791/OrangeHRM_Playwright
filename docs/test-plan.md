@@ -2,15 +2,14 @@
 
 ## Scope
 
-UI coverage for authentication and the requested employee lifecycle at the configured `ORANGEHRM_BASE_URL`.
+UI coverage for authentication and employee workflows, plus authenticated PIM API verification, at the configured `ORANGEHRM_BASE_URL`.
 
 ## Prerequisites
 
 - Node.js 20+ and installed npm dependencies
 - Chromium installed with `npx playwright install chromium`
 - `.env` copied from `.env.example`
-- Valid credentials configured for the positive scenario
-- A non-production, PIM-restricted account configured for the role-access scenario (optional)
+- `ORANGEHRM_ADMIN_USERNAME` and `ORANGEHRM_ADMIN_PASSWORD` configured for positive administrator scenarios
 - Network access to the configured OrangeHRM instance
 
 ## Scenarios
@@ -20,24 +19,27 @@ UI coverage for authentication and the requested employee lifecycle at the confi
 | Successful login | Open login page, enter configured username/password, submit | User reaches the OrangeHRM Dashboard URL and the Dashboard heading is visible. |
 | Invalid credentials | Open login page, enter deliberately invalid values, submit | User remains on the login URL and an authentication-related error is visible. |
 | Empty credentials | Open login page, submit without entering values | Login page remains visible and both username/password fields show `Required` validation. |
-| Employee lifecycle | Log in as administrator, create a uniquely identified employee, update their name, find the row by employee ID, and delete it | The created and updated values are visible; after deletion, the employee ID search returns no records. |
-| Restricted-role navigation | Log in with a configured account that is not granted PIM access | Dashboard is reachable but the PIM navigation entry is absent. This is a UI-visibility check, not a direct authorization test. |
+| Employee creation and API verification | Create a uniquely identified employee as administrator, then query the PIM employees API using the browser's authenticated request context | Personal Details shows the generated employee name and the API response contains the generated employee ID. |
+| Employee update | Create an isolated employee, update their name, and find the row by employee ID | Updated values appear on the details page and in the employee list. |
+| Employee deletion | Create an isolated employee and delete it | Confirmation succeeds and the employee ID search returns no records. |
+| Restricted-role navigation | Create an employee and an ESS user linked to that employee, log in as ESS, and verify PIM visibility | Dashboard is reachable, PIM navigation is absent, and direct PIM navigation does not render Employee Information. The ESS and employee records are cleaned up. |
 
 ## Test design
 
-- Each scenario owns its browser page and is independent of the other scenarios.
+- Each test owns its browser page and uses unique employee data; lifecycle tests set up and clean up their own employee through a fixture.
 - Locators are based on the verified accessible `Username`, `Password`, and `Login` controls.
 - Assertions use Playwright web-first assertions; no fixed sleeps are used.
-- The lifecycle uses a unique employee ID and removes only the record created by that test.
-- Cleanup is armed before submitting employee creation and waits for either a matching row or an explicit no-results state.
-- Role credentials are optional and are never embedded in test source.
+- Each lifecycle test creates a unique employee and removes only that record during fixture teardown.
+- API checks reuse the authenticated browser context and verify the created employee by its unique ID.
+- Role coverage creates its own ESS user linked to the employee created by the test and cleans up both records.
+- Credentials are read from environment variables and are never embedded in test source.
 - Tests use `@smoke`, `@regression`, `@lifecycle`, and `@role` tags for selection.
 
 ## Known limitations
 
 - The public demo may be rate-limited, reset, or temporarily unavailable.
 - The invalid-login message may vary by deployment or account-protection state; the page object accepts the observed OrangeHRM authentication/retry/restriction variants.
-- The successful-login test is skipped when credentials are not configured, rather than using credentials embedded in source code.
+- Credential-dependent tests are skipped when administrator credentials are not configured; UI-only invalid and empty login checks still run.
 - The framework targets Chromium only. Cross-browser projects and shared authenticated storage state are deferred.
-- Role-navigation validation is skipped until credentials for a PIM-restricted account are configured; direct URL/backend authorization is not tested.
+- The role test needs administrator credentials but creates its own ESS account. It checks UI navigation/route rendering only, not backend authorization.
 - The OrangeHRM public demo is shared and may change its DOM or data; validate on a dedicated environment before running destructive workflows elsewhere.

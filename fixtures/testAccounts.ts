@@ -1,38 +1,20 @@
 export const testAccounts = {
   dev: {
     account1: {
-      username: 'Admin',
-      password: 'admin123',
-      role: 'Admin',
-    },
-    account2: {
-      username: 'johnQA123',
-      password: 'johnQA123',
-      role: 'ESS',
+      username: process.env.ORANGEHRM_ADMIN_USERNAME ?? '',
+      password: process.env.ORANGEHRM_ADMIN_PASSWORD ?? '',
     },
   },
   demo: {
     account1: {
-      username: 'Admin',
-      password: 'admin123',
-      role: 'Admin',
-    },
-    account2: {
-      username: 'johnQA123',
-      password: 'johnQA123',
-      role: 'ESS',
+      username: process.env.ORANGEHRM_ADMIN_USERNAME || 'Admin',
+      password: process.env.ORANGEHRM_ADMIN_PASSWORD || 'admin123',
     },
   },
   prod: {
     account1: {
-      username: 'Admin',
-      password: 'admin123',
-      role: 'Admin',
-    },
-    account2: {
-      username: 'johnQA123',
-      password: 'johnQA123',
-      role: 'ESS',
+      username: process.env.ORANGEHRM_ADMIN_USERNAME ?? '',
+      password: process.env.ORANGEHRM_ADMIN_PASSWORD ?? '',
     },
   },
 } as const;

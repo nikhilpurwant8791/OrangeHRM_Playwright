@@ -32,12 +32,20 @@ npx playwright install --with-deps
 │   └── workflows/playwright.yml      # GitHub Actions workflow
 ├── docs/
 │   └── test-plan.md                  # Test plan
+├── api/
+│   └── OrangeHrmApi.ts               # Authenticated PIM API requests
+├── components/
+│   └── SidePanel.ts                  # Shared Admin and PIM navigation
+├── config/
+│   └── environment.ts                # Environment selection and target URL
 ├── fixtures/
 │   ├── test.ts                       # Environment-aware Playwright fixture
 │   └── testAccounts.ts               # Account data by environment
 ├── pages/
-│   ├── EmployeeManagementPage.ts     # Employee and Admin page interactions
-│   ├── LoginPage.ts                  # Login actions and assertions
+│   ├── BasePage.ts                   # Shared page and side-panel component
+│   ├── AdminUserManagementPage.ts    # Admin account management interactions
+│   ├── EmployeeManagementPage.ts     # PIM employee interactions
+│   ├── LoginPage.ts                  # Login actions and locators
 │   └── LogoutPage.ts                 # Logout actions
 ├── tests/
 │   ├── auth/login.spec.ts            # Login, validation, and logout tests
@@ -56,15 +64,25 @@ npx playwright install --with-deps
 └── tsconfig.json                     # TypeScript configuration
 ```
 
-Tests contain scenario intent and assertions; page objects contain reusable page interactions; fixtures supply environment-specific accounts; utilities generate test data.
+Tests contain scenario intent and verify business outcomes; page objects encapsulate reusable interactions and UI-state waits; shared navigation is composed into the Admin and PIM pages; fixtures supply environment-specific accounts; utilities generate test data.
+
+The employee fixture owns employee creation and cleanup. The role-access test uses a dependent ESS-user fixture, so the ESS account is removed before its linked employee during teardown, including when test assertions fail.
 
 ## Configure the target and accounts
 
-`fixtures/testAccounts.ts` contains `account1`, `account2`, etc. for each environment. Current tests use `account1` as the Admin account. The role-access spec creates an ESS account during its test and validates that account's visible navigation.
+`fixtures/testAccounts.ts` uses the public OrangeHRM demo administrator account by default for the `demo` profile. Set `ORANGEHRM_ADMIN_USERNAME` and `ORANGEHRM_ADMIN_PASSWORD` to override it. The `dev` and `prod` profiles require explicit credentials. The role-access spec creates its own employee and ESS account; a separate ESS account is not required.
 
-Environment selection precedence is `ENV`, then `ORANGEHRM_ENV`, then `demo`. The `.env.dev`, `.env.demo`, and `.env.prod` profiles currently point to the public OrangeHRM demo URL. The profile names select account/configuration sets; they do not currently identify separate deployments. Configure `ORANGEHRM_BASE_URL` for the intended authorized target.
+Environment selection precedence is `ENV`, then `ORANGEHRM_ENV`, then `demo`. The `.env.dev`, `.env.demo`, and `.env.prod` profile files provide their environment label and base URL. Review the selected profile before running tests and override `ORANGEHRM_BASE_URL` when targeting another authorized deployment.
 
-Account values are currently read from the checked-in TypeScript fixture; they are not loaded from a secret manager. Keep only non-sensitive test values in source. Do not commit real passwords. For CI, use a dedicated non-production tenant and inject credentials securely after adapting the fixture to read them from environment variables or another secret store.
+For a dedicated environment, set the administrator variables in the ignored local `.env` file or in your shell. For CI, use a dedicated non-production tenant and inject credentials through repository secrets. Credential-dependent tests are explicitly skipped when credentials are not configured.
+
+For the public demo, run directly without creating a local `.env`:
+
+```powershell
+npm.cmd run test:demo -- --ui
+```
+
+The demo command loads `.env.demo` for the target URL. Set local credentials only when using a different authorized environment; keep `.env` untracked and do not commit credentials.
 
 The employee lifecycle creates, updates, and deletes records and is skipped for `prod`. The public demo is shared and may be reset or rate-limited; prefer a dedicated test tenant for state-changing tests.
 
@@ -136,7 +154,7 @@ npm.cmd run test:lifecycle
 npm.cmd run test:role
 ```
 
-The `test:role` script selects tests tagged `@role`; currently, the role-access spec does not have that tag, so this command may find no tests. The suite also contains a test explicitly named “Purposeful failure test case to capture screenshot and video,” which intentionally asserts a negative result. It can cause the full suite to fail by design; do not treat a failing full-suite run as a regression until that test is removed, skipped, or separated from the normal CI suite.
+The `test:role` script selects tests tagged `@role`. There is no intentionally failing test in the normal suite.
 
 ## Type checking and reports
 
@@ -154,7 +172,9 @@ The GitHub Actions workflow uploads these directories as build artifacts. They a
 
 ## CI
 
-GitHub Actions is configured in `.github/workflows/playwright.yml` and runs on pushes and pull requests to `main` and `master`. It installs dependencies, installs Chromium, runs Playwright, and uploads the HTML report and test results. The Playwright config includes Chromium, Firefox, and WebKit, so install/CI browser configuration should be aligned if all three projects are expected to run in CI.
+GitHub Actions is configured in `.github/workflows/playwright.yml` and runs the full Chromium suite on pushes and pull requests to `main` and `master`. It also type-checks the project, caches npm dependencies, fails CI when a retry masks a flaky test, and captures a trace on the first retry. Use **Run workflow** to select all, smoke, regression, lifecycle, or role tests without changing the full-suite coverage on normal pushes and pull requests.
+
+The public demo is shared and the project limits tests to one worker. CI does not shard the suite: sharding would run separate workers concurrently against that shared, mutable tenant and make data collisions more likely. Revisit sharding only when the suite uses isolated environments or test data partitions.
 
 There is no `Jenkinsfile` in the repository. For Jenkins, use a Node.js 20+ Linux agent with the required Playwright browsers and system dependencies, run `npm ci`, `npm run typecheck`, then the intended test command, and archive `playwright-report/**` and `test-results/**` even when tests fail. Use Jenkins Credentials for real test accounts; the current fixture needs secret-variable support before that is safe.
 
@@ -165,3 +185,43 @@ There is no `Jenkinsfile` in the repository. For Jenkins, use a Node.js 20+ Linu
 - If login fails, confirm that the selected profile, account values, and `ORANGEHRM_BASE_URL` match an authorized environment.
 - For failed tests, inspect the HTML report and the associated screenshot, video, and trace in `test-results/`.
 - Never commit real passwords, authentication state, or sensitive report artifacts.
+
+
+------
+Prompt to check framework
+Act as my Enterprise Playwright Automation Architect.
+
+Use all three repository skills:
+
+playwright-enterprise-framework-auditor
+playwright-framework-improver
+playwright-quality-gate-validator
+Repository: OrangeHRM_Playwright
+
+Operating mode: BOTH (Audit + Improve)
+
+Target: Minimum verified base score of 85/100.
+
+First:
+
+Perform a complete audit.
+Execute all 15 specialist assessments.
+Generate the baseline reports.
+Identify all mandatory requirement failures.
+Calculate the baseline score.
+Second:
+
+Prepare a prioritized remediation roadmap.
+Show affected files and expected outcomes.
+Ask for approval before modifying files.
+Implement approved improvements incrementally.
+Preserve existing working functionality.
+Third:
+
+Execute relevant tests and validation.
+Independently verify all mandatory requirements.
+Recalculate the six-category score.
+Generate final reports.
+Do not delete failing tests, weaken assertions, hide defects, or manipulate scores to achieve 85%.
+
+Only declare SENIOR-LEVEL PASS if the base score is at least 85/100 and every mandatory requirement is verified PASS.
