@@ -1,5 +1,7 @@
 import { test, expect } from '../../fixtures/test';
 
+test.use({ storageState: { cookies: [], origins: [] } });
+
 test.describe('OrangeHRM authentication', () => {
   test('successful login reaches the dashboard', { tag: ['@smoke', '@regression'] }, async ({ page, loginPage, logoutPage, accounts }) => {
     const adminAccount = accounts.account1;

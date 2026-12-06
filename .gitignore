@@ -11,5 +11,8 @@ node_modules/
 
 # Playwright artifacts
 /blob-report/
+/playwright-report/
+/test-results/
 /playwright/.cache/
 /playwright/.auth/
+/.auth/

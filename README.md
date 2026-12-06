@@ -49,6 +49,8 @@ npx playwright install --with-deps
 │   └── LogoutPage.ts                 # Logout actions
 ├── tests/
 │   ├── auth/login.spec.ts            # Login, validation, and logout tests
+│   ├── auth.setup.ts                 # Administrator login and storageState setup
+│   ├── api/employee-api.spec.ts      # API employee creation, verification, cleanup
 │   └── employee/
 │       ├── employee-lifecycle.spec.ts
 │       └── role-access.spec.ts       # ESS account and restricted-navigation checks
@@ -70,11 +72,21 @@ The employee fixture owns employee creation and cleanup. The role-access test us
 
 ## Configure the target and accounts
 
-`fixtures/testAccounts.ts` uses the public OrangeHRM demo administrator account by default for the `demo` profile. Set `ORANGEHRM_ADMIN_USERNAME` and `ORANGEHRM_ADMIN_PASSWORD` to override it. The `dev` and `prod` profiles require explicit credentials. The role-access spec creates its own employee and ESS account; a separate ESS account is not required.
+Credentials are read only from `ORANGEHRM_ADMIN_USERNAME` and `ORANGEHRM_ADMIN_PASSWORD`; no account values are hardcoded. Set these in your ignored local `.env` file or shell. CI reads them from GitHub Actions Secrets. The role-access spec creates its own ESS user linked to a unique employee; a separate ESS account is not required.
 
 Environment selection precedence is `ENV`, then `ORANGEHRM_ENV`, then `demo`. The `.env.dev`, `.env.demo`, and `.env.prod` profile files provide their environment label and base URL. Review the selected profile before running tests and override `ORANGEHRM_BASE_URL` when targeting another authorized deployment.
 
-For a dedicated environment, set the administrator variables in the ignored local `.env` file or in your shell. For CI, use a dedicated non-production tenant and inject credentials through repository secrets. Credential-dependent tests are explicitly skipped when credentials are not configured.
+For local runs, set the admin credentials in `.env` (copied from `.env.example`) or in your shell. The setup project validates saved browser state under the ignored `.auth/` directory and reuses it when the administrator session is still valid. If the state is missing or expired, it logs in with the configured credentials and refreshes the saved state. A saved session can also be reused when credentials are not currently configured; if it is expired, configure credentials to refresh it.
+
+On PowerShell, copy the example, enter your authorized test account locally, then run the login spec:
+
+```powershell
+Copy-Item .env.example .env
+# Set ORANGEHRM_ADMIN_USERNAME and ORANGEHRM_ADMIN_PASSWORD in the local .env file.
+npm.cmd run test:demo -- tests\auth\login.spec.ts
+```
+
+The successful-login test starts with empty storage state and submits the configured credentials; it does not rely on the saved setup session.
 
 For the public demo, run directly without creating a local `.env`:
 
@@ -82,7 +94,7 @@ For the public demo, run directly without creating a local `.env`:
 npm.cmd run test:demo -- --ui
 ```
 
-The demo command loads `.env.demo` for the target URL. Set local credentials only when using a different authorized environment; keep `.env` untracked and do not commit credentials.
+The demo command loads `.env.demo` for the target URL. Public demo mutations are shared and can affect a common tenant; use a dedicated non-production environment for lifecycle/API runs.
 
 The employee lifecycle creates, updates, and deletes records and is skipped for `prod`. The public demo is shared and may be reset or rate-limited; prefer a dedicated test tenant for state-changing tests.
 
@@ -143,6 +155,7 @@ ENV=demo npx playwright test --ui
 # Specific specs
 npm.cmd run test:demo -- tests\auth\login.spec.ts
 npm.cmd run test:demo -- tests\employee\employee-lifecycle.spec.ts
+npm.cmd run test:demo -- tests\api\employee-api.spec.ts
 
 # One browser project
 npm.cmd run test:demo -- --project=chromium
@@ -150,11 +163,12 @@ npm.cmd run test:demo -- --project=chromium
 # Tag filters
 npm.cmd run test:smoke
 npm.cmd run test:regression
+npm.cmd run test:api
 npm.cmd run test:lifecycle
 npm.cmd run test:role
 ```
 
-The `test:role` script selects tests tagged `@role`. There is no intentionally failing test in the normal suite.
+The `test:role` script selects tests tagged `@role`. There are currently no intentional-failure tests; if an expected failure is introduced, mark it explicitly with Playwright's `test.fail` and document the tracked defect.
 
 ## Type checking and reports
 
@@ -166,17 +180,17 @@ npm.cmd run typecheck
 npm.cmd run report
 ```
 
-Playwright targets Chromium, Firefox, and WebKit. Install all three with `npx playwright install`. The HTML report is generated in `playwright-report/`; failure screenshots, videos, and traces are written under `test-results/`.
+Playwright targets Chromium, Firefox, and WebKit. Install all configured browsers with `npx playwright install`. Local runs generate HTML and JUnit reports; CI shards produce blob reports which are merged into one HTML report. Failure screenshots, videos, and traces are written under `test-results/run/`.
 
-The GitHub Actions workflow uploads these directories as build artifacts. They are generated outputs and generally should be archived by CI rather than committed. At present, the repository's `.gitignore` does not exclude `playwright-report/` or `test-results/`; review and untrack generated files if the repository should contain source only.
+Generated reports, auth state, and test results are ignored by Git. CI uploads the merged HTML report and shard blobs as artifacts.
 
 ## CI
 
-GitHub Actions is configured in `.github/workflows/playwright.yml` and runs the full Chromium suite on pushes and pull requests to `main` and `master`. It also type-checks the project, caches npm dependencies, fails CI when a retry masks a flaky test, and captures a trace on the first retry. Use **Run workflow** to select all, smoke, regression, lifecycle, or role tests without changing the full-suite coverage on normal pushes and pull requests.
+GitHub Actions runs a 3-browser × 4-shard matrix on pushes, pull requests, and manual dispatch, installs all configured browsers, and merges Playwright blob reports. It type-checks, caches npm dependencies, fails CI when a retry masks a flaky test, and captures a trace on the first retry. Manual dispatch can select all, smoke, regression, API, lifecycle, or role tests.
 
-The public demo is shared and the project limits tests to one worker. CI does not shard the suite: sharding would run separate workers concurrently against that shared, mutable tenant and make data collisions more likely. Revisit sharding only when the suite uses isolated environments or test data partitions.
+CI requires an isolated non-production `ORANGEHRM_BASE_URL` repository variable, the `ORANGEHRM_ALLOW_MUTATIONS=true` repository variable, and administrator credentials in GitHub Secrets. The workflow fails before test execution if it detects the public demo or production host. Configure these values before enabling CI; never point the shard matrix at a shared public tenant.
 
-There is no `Jenkinsfile` in the repository. For Jenkins, use a Node.js 20+ Linux agent with the required Playwright browsers and system dependencies, run `npm ci`, `npm run typecheck`, then the intended test command, and archive `playwright-report/**` and `test-results/**` even when tests fail. Use Jenkins Credentials for real test accounts; the current fixture needs secret-variable support before that is safe.
+There is no `Jenkinsfile` in the repository. For Jenkins, use a Node.js 20+ Linux agent with the required Playwright browsers and system dependencies, run `npm ci`, `npm run typecheck`, then the intended test command, and archive `playwright-report/**` and `test-results/**` even when tests fail. Map Jenkins Credentials to the admin environment variables.
 
 ## Troubleshooting
 

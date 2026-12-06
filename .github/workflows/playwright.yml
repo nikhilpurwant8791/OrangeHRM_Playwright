@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: Test suite to run (automated runs always execute the full Chromium suite)
+        description: Test suite to run across all configured browsers and shards
         required: true
         default: all
         type: choice
@@ -15,17 +15,27 @@ on:
           - all
           - smoke
           - regression
+          - api
           - lifecycle
           - role
 jobs:
   test:
+    name: ${{ matrix.browser }} / shard ${{ matrix.shard }}
     timeout-minutes: 60
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+        shard: [1, 2, 3, 4]
     env:
       ORANGEHRM_BASE_URL: ${{ vars.ORANGEHRM_BASE_URL }}
       ORANGEHRM_ENV: ${{ vars.ORANGEHRM_ENV || 'demo' }}
       ORANGEHRM_ADMIN_USERNAME: ${{ secrets.ORANGEHRM_ADMIN_USERNAME }}
       ORANGEHRM_ADMIN_PASSWORD: ${{ secrets.ORANGEHRM_ADMIN_PASSWORD }}
+      ORANGEHRM_ALLOW_MUTATIONS: ${{ vars.ORANGEHRM_ALLOW_MUTATIONS }}
+      BROWSER: ${{ matrix.browser }}
+      SHARD: ${{ matrix.shard }}
       SUITE: ${{ inputs.suite || 'all' }}
     steps:
     - uses: actions/checkout@v4
@@ -35,25 +45,77 @@ jobs:
         cache: npm
     - name: Install dependencies
       run: npm ci
+    - name: Validate isolated test target and credentials
+      run: |
+        node <<'NODE'
+        const target = process.env.ORANGEHRM_BASE_URL;
+        if (!target) {
+          throw new Error('Set ORANGEHRM_BASE_URL to an isolated non-production target.');
+        }
+
+        const hostname = new URL(target).hostname;
+        if (['opensource-demo.orangehrmlive.com', 'opensource-prod.orangehrmlive.com'].includes(hostname)) {
+          throw new Error('CI sharding requires an isolated non-production target.');
+        }
+        if (process.env.ORANGEHRM_ENV === 'prod') {
+          throw new Error('CI mutation tests cannot use the prod environment.');
+        }
+        if (process.env.ORANGEHRM_ALLOW_MUTATIONS !== 'true') {
+          throw new Error('Set ORANGEHRM_ALLOW_MUTATIONS=true for the isolated target.');
+        }
+        if (!process.env.ORANGEHRM_ADMIN_USERNAME || !process.env.ORANGEHRM_ADMIN_PASSWORD) {
+          throw new Error('Configure the administrator GitHub Secrets.');
+        }
+        NODE
     - name: Type-check
       run: npm run typecheck
     - name: Install Playwright Browsers
-      run: npx playwright install --with-deps chromium
+      run: npx playwright install --with-deps
     - name: Run Playwright tests
       shell: bash
       run: |
+        grep=''
         case "$SUITE" in
-          smoke) npx playwright test --project=chromium --grep '@smoke' ;;
-          regression) npx playwright test --project=chromium --grep '@regression' ;;
-          lifecycle) npx playwright test --project=chromium --grep '@lifecycle' ;;
-          role) npx playwright test --project=chromium --grep '@role' ;;
-          *) npx playwright test --project=chromium ;;
+          smoke) grep='@smoke' ;;
+          regression) grep='@regression' ;;
+          api) grep='@api' ;;
+          lifecycle) grep='@lifecycle' ;;
+          role) grep='@role' ;;
         esac
+        if [ -n "$grep" ]; then
+          npx playwright test --project="$BROWSER" --shard="$SHARD/4" --grep "$grep" --pass-with-no-tests
+        else
+          npx playwright test --project="$BROWSER" --shard="$SHARD/4"
+        fi
     - uses: actions/upload-artifact@v4
-      if: ${{ !cancelled() }}
+      if: always()
       with:
-        name: playwright-artifacts
-        path: |
-          playwright-report/
-          test-results/
-        retention-days: 30
+        name: blob-report-${{ matrix.browser }}-${{ matrix.shard }}
+        path: blob-report/
+        if-no-files-found: warn
+        retention-days: 7
+  merge-reports:
+    if: always() && !cancelled()
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: lts/*
+    - name: Install dependencies
+      run: npm ci
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: blob-report-*
+        path: all-blob-reports
+        merge-multiple: true
+    - name: Merge Playwright reports
+      run: npx playwright merge-reports --reporter html all-blob-reports
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: merged-playwright-report
+        path: playwright-report/
+        if-no-files-found: warn
+        retention-days: 7
