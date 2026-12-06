@@ -1,7 +1,9 @@
 import { expect, test as base, type Page } from '@playwright/test';
-import { OrangeHrmApi } from '../api/OrangeHrmApi';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { OrangeHrmApi, parseEmployeeRecord } from '../api/OrangeHrmApi';
 import { testAccounts } from './testAccounts';
-import { getEnvironment, type Environment } from '../config/environment';
+import { getBaseURL, getEnvironment, type Environment } from '../config/environment';
 import { AdminUserManagementPage } from '../pages/AdminUserManagementPage';
 import { EmployeeManagementPage } from '../pages/EmployeeManagementPage';
 import { LoginPage } from '../pages/LoginPage';
@@ -22,7 +24,10 @@ type TestFixtures = {
   mutatingAdminSession: void;
   employee: EmployeeTestData;
   essUser: EssUser;
+  apiEmployee: EmployeeTestData;
 };
+
+const authFile = path.resolve(process.cwd(), '.auth', 'admin.json');
 
 async function loginAsAdmin(
   page: Page,
@@ -67,15 +72,89 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
   adminUserPage: async ({ page }, use) => {
     await use(new AdminUserManagementPage(page));
   },
-  orangeHrmApi: async ({ page }, use) => {
+  orangeHrmApi: async ({ page, mutatingAdminSession }, use) => {
     await use(new OrangeHrmApi(page.request));
   },
+  apiEmployee: async ({ page, mutatingAdminSession }, use) => {
+    const employee = createEmployeeTestData();
+    const api = new OrangeHrmApi(page.request);
+
+    let creationMayHaveSucceeded = false;
+    let employeeNumber: number | undefined;
+    let primaryFailure: unknown;
+    let cleanupFailure: unknown;
+
+    try {
+      creationMayHaveSucceeded = true;
+      const response = await api.createEmployee(employee);
+      if (response.status() >= 400 && response.status() < 500) {
+        creationMayHaveSucceeded = false;
+      }
+      expect(
+        response.ok(),
+        `Employee API create returned ${response.status()} ${response.statusText()}`,
+      ).toBe(true);
+      const record = parseEmployeeRecord(await response.json());
+      employeeNumber = record.empNumber;
+      expect(record).toMatchObject({
+        employeeId: employee.employeeId,
+        firstName: employee.firstName,
+        lastName: employee.lastName,
+      });
+      await use(employee);
+    } catch (error) {
+      primaryFailure = error;
+    } finally {
+      if (creationMayHaveSucceeded) {
+        try {
+          if (employeeNumber === undefined) {
+            employeeNumber = (await api.findEmployeeById(employee.employeeId))?.empNumber;
+          }
+          if (employeeNumber !== undefined) {
+            const deletion = await api.deleteEmployee(employeeNumber);
+            if (!deletion.ok()) {
+              throw new Error(
+                `Employee API cleanup returned ${deletion.status()} ${deletion.statusText()}.`,
+              );
+            }
+            expect(await api.findEmployeeById(employee.employeeId)).toBeUndefined();
+          }
+        } catch (error) {
+          cleanupFailure = error;
+        }
+      }
+    }
+
+    if (primaryFailure !== undefined && cleanupFailure !== undefined) {
+      throw new AggregateError(
+        [primaryFailure, cleanupFailure],
+        'API employee test failed and API cleanup could not be completed.',
+        { cause: cleanupFailure },
+      );
+    }
+    if (primaryFailure !== undefined) throw primaryFailure;
+    if (cleanupFailure !== undefined) throw cleanupFailure;
+  },
   mutatingAdminSession: async ({ page, loginPage, accounts }, use) => {
+    const environment = getEnvironment();
+    const target = new URL(getBaseURL());
     test.skip(
-      getEnvironment() === 'prod',
-      'Employee lifecycle mutations are disabled in the prod environment.',
+      environment === 'prod' || target.hostname === 'opensource-prod.orangehrmlive.com',
+      'Employee lifecycle mutations are disabled for production targets.',
     );
-    await loginAsAdmin(page, loginPage, accounts);
+    test.skip(
+      (!accounts.account1.username || !accounts.account1.password) && !existsSync(authFile),
+      'Configure administrator credentials or provide a saved authenticated session.',
+    );
+
+    await page.goto('/web/index.php/dashboard/index', { waitUntil: 'domcontentloaded' });
+    if (page.url().includes('/auth/login')) {
+      await loginAsAdmin(page, loginPage, accounts);
+      await page.context().storageState({ path: authFile });
+    } else {
+      await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    }
+
     await use();
   },
   employee: async ({ page, employeePage, mutatingAdminSession }, use) => {
@@ -88,6 +167,8 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
       mayExist = true;
       await employeePage.createEmployee(employee);
       await expect(page.getByRole('heading', { name: 'Personal Details' })).toBeVisible();
+      await expect(employeePage.firstNameInput).toHaveValue(employee.firstName);
+      await expect(employeePage.lastNameInput).toHaveValue(employee.lastName);
       await use(employee);
     } catch (error) {
       primaryFailure = error;

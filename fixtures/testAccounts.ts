@@ -7,8 +7,8 @@ export const testAccounts = {
   },
   demo: {
     account1: {
-      username: process.env.ORANGEHRM_ADMIN_USERNAME || 'Admin',
-      password: process.env.ORANGEHRM_ADMIN_PASSWORD || 'admin123',
+      username: process.env.ORANGEHRM_ADMIN_USERNAME ?? '',
+      password: process.env.ORANGEHRM_ADMIN_PASSWORD ?? '',
     },
   },
   prod: {

@@ -11,6 +11,7 @@
     "test:prod": "node --env-file=.env.prod ./node_modules/@playwright/test/cli.js test",
     "test:smoke": "playwright test --grep @smoke",
     "test:regression": "playwright test --grep @regression",
+    "test:api": "playwright test --grep @api",
     "test:lifecycle": "playwright test --grep @lifecycle",
     "test:role": "playwright test --grep @role",
     "report": "playwright show-report",
