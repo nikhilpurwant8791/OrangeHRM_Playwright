@@ -1,4 +1,3 @@
-import { mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { test as setup, expect } from '@playwright/test';
@@ -18,10 +17,18 @@ setup('reuse or refresh administrator session', async ({ browser, page, baseURL 
 
     try {
       const savedPage = await savedContext.newPage();
-      await savedPage.goto('/web/index.php/dashboard/index');
+      await savedPage.goto('/web/index.php/dashboard/index', { waitUntil: 'domcontentloaded' });
       if (!savedPage.url().includes('/auth/login')) {
         await expect(savedPage.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-        return;
+        const apiResponse = await savedPage.request.get('/web/index.php/api/v2/pim/employees', {
+          params: { limit: 1, offset: 0 },
+        });
+        if (apiResponse.ok()) return;
+        if (apiResponse.status() !== 401) {
+          throw new Error(
+            `Administrator API session check returned ${apiResponse.status()} ${apiResponse.statusText()}.`,
+          );
+        }
       }
     } finally {
       await savedContext.close();
@@ -38,6 +45,13 @@ setup('reuse or refresh administrator session', async ({ browser, page, baseURL 
   await loginPage.goto();
   await loginPage.login(adminAccount.username, adminAccount.password);
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  await mkdir(path.dirname(authFile), { recursive: true });
+  const apiResponse = await page.request.get('/web/index.php/api/v2/pim/employees', {
+    params: { limit: 1, offset: 0 },
+  });
+  if (!apiResponse.ok()) {
+    throw new Error(
+      `Administrator API session check returned ${apiResponse.status()} ${apiResponse.statusText()}.`,
+    );
+  }
   await page.context().storageState({ path: authFile });
 });

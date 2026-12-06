@@ -29,7 +29,7 @@ export class EmployeeManagementPage extends BasePage {
     this.saveButton = page.getByRole('button', { name: 'Save', exact: true }).first();
     this.employeeRows = page.locator('.oxd-table-card');
     this.noRecordsMessage = page
-      .locator('.orangehrm-horizontal-padding')
+      .locator('.oxd-toast--info')
       .getByText('No Records Found', { exact: true });
     this.deleteConfirmationButton = page.locator('.orangehrm-modal-footer .oxd-button').last();
     this.successToast = page.locator('.oxd-toast--success');

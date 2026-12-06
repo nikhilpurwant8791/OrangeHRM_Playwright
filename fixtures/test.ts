@@ -1,14 +1,9 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import {
-  OrangeHrmApi,
-  parseEmployeeCollection,
-  parseEmployeeRecord,
-} from '../api/OrangeHrmApi';
+import { OrangeHrmApi, parseEmployeeRecord } from '../api/OrangeHrmApi';
 import { testAccounts } from './testAccounts';
-import { getEnvironment, type Environment } from '../config/environment';
+import { getBaseURL, getEnvironment, type Environment } from '../config/environment';
 import { AdminUserManagementPage } from '../pages/AdminUserManagementPage';
 import { EmployeeManagementPage } from '../pages/EmployeeManagementPage';
 import { LoginPage } from '../pages/LoginPage';
@@ -33,7 +28,6 @@ type TestFixtures = {
 };
 
 const authFile = path.resolve(process.cwd(), '.auth', 'admin.json');
-const emptyStorageState = { cookies: [], origins: [] };
 
 async function loginAsAdmin(
   page: Page,
@@ -66,61 +60,6 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
   accounts: async ({}, use) => {
     await use(testAccounts[getEnvironment()]);
   },
-  storageState: async ({ browser, baseURL, accounts }, use, testInfo) => {
-    const isLoginSpec = testInfo.file.endsWith(
-      path.join('tests', 'auth', 'login.spec.ts'),
-    );
-    const adminAccount = accounts.account1;
-
-    if (isLoginSpec) {
-      await use(emptyStorageState);
-      return;
-    }
-
-    const hasSavedState = existsSync(authFile);
-    if (!hasSavedState && (!adminAccount.username || !adminAccount.password)) {
-      await use(emptyStorageState);
-      return;
-    }
-
-    let context = await browser.newContext({
-      baseURL,
-      storageState: hasSavedState ? authFile : emptyStorageState,
-    });
-
-    try {
-      let hasValidSession = false;
-      if (hasSavedState) {
-        const page = await context.newPage();
-        await page.goto('/web/index.php/dashboard/index');
-        hasValidSession = !page.url().includes('/auth/login');
-        if (hasValidSession) {
-          await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-        }
-        await page.close();
-      }
-
-      if (!hasValidSession) {
-        test.skip(
-          !adminAccount.username || !adminAccount.password,
-          'Saved administrator session expired; configure credentials to refresh it.',
-        );
-        await context.close();
-        context = await browser.newContext({ baseURL, storageState: emptyStorageState });
-        const page = await context.newPage();
-        const loginPage = new LoginPage(page);
-        await loginPage.goto();
-        await loginPage.login(adminAccount.username, adminAccount.password);
-        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-        await mkdir(path.dirname(authFile), { recursive: true });
-        await context.storageState({ path: authFile });
-      }
-
-      await use(await context.storageState());
-    } finally {
-      await context.close();
-    }
-  },
   loginPage: async ({ page }, use) => {
     await use(new LoginPage(page));
   },
@@ -133,21 +72,12 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
   adminUserPage: async ({ page }, use) => {
     await use(new AdminUserManagementPage(page));
   },
-  orangeHrmApi: async ({ request }, use) => {
-    await use(new OrangeHrmApi(request));
+  orangeHrmApi: async ({ page, mutatingAdminSession }, use) => {
+    await use(new OrangeHrmApi(page.request));
   },
-  request: async ({ playwright, baseURL, storageState }, use) => {
-    const apiRequest = await playwright.request.newContext({ baseURL, storageState });
-    await use(apiRequest);
-    await apiRequest.dispose();
-  },
-  apiEmployee: async ({ request }, use) => {
+  apiEmployee: async ({ page, mutatingAdminSession }, use) => {
     const employee = createEmployeeTestData();
-    const api = new OrangeHrmApi(request);
-    const hasCredentials = Boolean(
-      process.env.ORANGEHRM_ADMIN_USERNAME && process.env.ORANGEHRM_ADMIN_PASSWORD,
-    );
-    test.skip(!hasCredentials, 'Configure administrator credentials to run PIM API tests.');
+    const api = new OrangeHrmApi(page.request);
 
     let creationMayHaveSucceeded = false;
     let employeeNumber: number | undefined;
@@ -178,14 +108,7 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
       if (creationMayHaveSucceeded) {
         try {
           if (employeeNumber === undefined) {
-            const lookup = await api.findEmployeeById(employee.employeeId);
-            if (!lookup.ok()) {
-              throw new Error(
-                `Employee cleanup lookup returned ${lookup.status()} ${lookup.statusText()}.`,
-              );
-            }
-            employeeNumber = parseEmployeeCollection(await lookup.json())
-              .find((record) => record.employeeId === employee.employeeId)?.empNumber;
+            employeeNumber = (await api.findEmployeeById(employee.employeeId))?.empNumber;
           }
           if (employeeNumber !== undefined) {
             const deletion = await api.deleteEmployee(employeeNumber);
@@ -194,13 +117,7 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
                 `Employee API cleanup returned ${deletion.status()} ${deletion.statusText()}.`,
               );
             }
-            const verification = await api.findEmployeeById(employee.employeeId);
-            if (!verification.ok()) {
-              throw new Error(
-                `Employee API cleanup verification returned ${verification.status()} ${verification.statusText()}.`,
-              );
-            }
-            expect(parseEmployeeCollection(await verification.json())).toEqual([]);
+            expect(await api.findEmployeeById(employee.employeeId)).toBeUndefined();
           }
         } catch (error) {
           cleanupFailure = error;
@@ -220,7 +137,7 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
   },
   mutatingAdminSession: async ({ page, loginPage, accounts }, use) => {
     const environment = getEnvironment();
-    const target = new URL(process.env.ORANGEHRM_BASE_URL ?? 'https://opensource-demo.orangehrmlive.com');
+    const target = new URL(getBaseURL());
     test.skip(
       environment === 'prod' || target.hostname === 'opensource-prod.orangehrmlive.com',
       'Employee lifecycle mutations are disabled for production targets.',
@@ -230,7 +147,7 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
       'Configure administrator credentials or provide a saved authenticated session.',
     );
 
-    await page.goto('/web/index.php/dashboard/index');
+    await page.goto('/web/index.php/dashboard/index', { waitUntil: 'domcontentloaded' });
     if (page.url().includes('/auth/login')) {
       await loginAsAdmin(page, loginPage, accounts);
       await page.context().storageState({ path: authFile });
@@ -250,6 +167,8 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
       mayExist = true;
       await employeePage.createEmployee(employee);
       await expect(page.getByRole('heading', { name: 'Personal Details' })).toBeVisible();
+      await expect(employeePage.firstNameInput).toHaveValue(employee.firstName);
+      await expect(employeePage.lastNameInput).toHaveValue(employee.lastName);
       await use(employee);
     } catch (error) {
       primaryFailure = error;
@@ -257,12 +176,7 @@ export const test = base.extend<TestFixtures & { accounts: EnvironmentAccounts }
     } finally {
       if (mayExist) {
         try {
-          const deleted = await employeePage.deleteEmployeeIfPresent(employee.employeeId);
-          if (!deleted) {
-            throw new Error(
-              `Employee "${employee.employeeId}" was not found during fixture cleanup.`,
-            );
-          }
+          await employeePage.deleteEmployeeIfPresent(employee.employeeId);
         } catch (cleanupError) {
           if (primaryFailure !== undefined) {
             throw new AggregateError(

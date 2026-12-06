@@ -12,17 +12,8 @@ test.describe('admin employee lifecycle', () => {
       });
 
       await test.step('Verify the created employee through the PIM API', async () => {
-        const response = await orangeHrmApi.findEmployeeById(employee.employeeId);
-        expect(
-          response.ok(),
-          `Employee API returned ${response.status()} ${response.statusText()}`,
-        ).toBe(true);
-
-        const payload: unknown = await response.json();
-        expect(payload).toMatchObject({
-          data: expect.arrayContaining([
-            expect.objectContaining({ employeeId: employee.employeeId }),
-          ]),
+        expect(await orangeHrmApi.findEmployeeById(employee.employeeId)).toMatchObject({
+          employeeId: employee.employeeId,
         });
       });
     },

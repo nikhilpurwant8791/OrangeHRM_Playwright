@@ -88,13 +88,13 @@ npm.cmd run test:demo -- tests\auth\login.spec.ts
 
 The successful-login test starts with empty storage state and submits the configured credentials; it does not rely on the saved setup session.
 
-For the public demo, run directly without creating a local `.env`:
+For the public demo, the profile selects the demo URL. Configure administrator credentials in the ignored local `.env` file or shell to run login and authenticated scenarios:
 
 ```powershell
 npm.cmd run test:demo -- --ui
 ```
 
-The demo command loads `.env.demo` for the target URL. Public demo mutations are shared and can affect a common tenant; use a dedicated non-production environment for lifecycle/API runs.
+The demo command loads `.env.demo` for the target URL. A valid saved session can be reused without credentials, but an expired session requires credentials to refresh. Public demo mutations affect a shared tenant; use a dedicated non-production environment for lifecycle/API runs.
 
 The employee lifecycle creates, updates, and deletes records and is skipped for `prod`. The public demo is shared and may be reset or rate-limited; prefer a dedicated test tenant for state-changing tests.
 
